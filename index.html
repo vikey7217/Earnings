@@ -1,0 +1,130 @@
+<!DOCTYPE html>
+<html lang="ta"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="manifest" href="manifest.json">
+<meta name="theme-color" content="#0b6e4f">
+<title>Daily Earnings</title>
+<style>
+body{font-family:sans-serif;margin:0;background:#f4f6f5}
+header{background:#0b6e4f;color:#fff;padding:14px;font-size:20px}
+nav{display:flex}nav button{flex:1;padding:12px;border:0;background:#dfe9e4;font-size:16px}
+nav button.on{background:#0b6e4f;color:#fff}
+main{padding:14px}
+input,select,button.big{width:100%;padding:12px;margin:6px 0;font-size:17px;box-sizing:border-box}
+button.big{background:#0b6e4f;color:#fff;border:0;border-radius:8px}
+.row{display:flex;justify-content:space-between;padding:8px 0;border-bottom:1px solid #ddd}
+.card{background:#fff;border-radius:10px;padding:12px;margin:10px 0}
+h3{margin:8px 0}
+</style></head><body>
+<div id="app"></div>
+<script>
+const $=s=>document.querySelector(s);
+const get=(k,d)=>JSON.parse(localStorage.getItem(k)||d);
+const put=(k,v)=>localStorage.setItem(k,JSON.stringify(v));
+const iso=d=>new Date(d-d.getTimezoneOffset()*60000).toISOString().slice(0,10);
+const today=()=>iso(new Date());
+const INC=['Hand Cash','Ola','Uber','Rapido'];
+const EXP=['EMI','Tea','Petrol','CNG','Other'];
+const PAY=['Cash','GPay','Credit Card'];
+let tab='add',range='week';
+const app=$('#app');
+function opts(a){return a.map(x=>'<option>'+x+'</option>').join('')}
+
+function lock(){
+ const pin=localStorage.getItem('de_pin');
+ app.innerHTML='<header>Daily Earnings</header><main><h3>'+(pin?'PIN உள்ளிடவும்':'4 இலக்க PIN அமைக்கவும்')+'</h3><input id="p" type="password" inputmode="numeric" maxlength="4"><button class="big" id="ok">OK</button><p id="m" style="color:red"></p></main>';
+ $('#ok').onclick=()=>{
+  const v=$('#p').value;
+  if(!pin){
+   if(v.length!=4){$('#m').textContent='4 digits';return}
+   localStorage.setItem('de_pin',v);main();
+  }else if(v==pin){main()}else{$('#m').textContent='Wrong PIN'}
+ };
+}
+
+function main(){
+ app.innerHTML='<header>Daily Earnings</header><nav><button data-t="add">சேர்</button><button data-t="km">கிமீ</button><button data-t="rep">அறிக்கை</button></nav><main id="v"></main>';
+ document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>{tab=b.dataset.t;show()});
+ show();
+}
+function show(){
+ document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('on',b.dataset.t==tab));
+ ({add:viewAdd,km:viewKm,rep:viewRep})[tab]();
+}
+
+function viewAdd(){
+ const es=get('de_e','[]'),t=today();
+ $('#v').innerHTML='<select id="ty"><option value="i">வருமானம் Income</option><option value="e">செலவு Expense</option></select>'
+ +'<select id="ca">'+opts(INC)+'</select><select id="pm" style="display:none">'+opts(PAY)+'</select>'
+ +'<input id="am" type="number" inputmode="decimal" placeholder="தொகை Amount"><input id="dt" type="date" value="'+t+'">'
+ +'<input id="nt" placeholder="Note"><button class="big" id="sv">சேமி Save</button><div class="card" id="ls"></div>';
+ $('#ty').onchange=()=>{
+  const i=$('#ty').value=='i';
+  $('#ca').innerHTML=opts(i?INC:EXP);
+  $('#pm').style.display=i?'none':'block';
+ };
+ $('#sv').onclick=()=>{
+  const a=parseFloat($('#am').value);
+  if(!a)return;
+  const i=$('#ty').value=='i';
+  es.push({id:Date.now(),d:$('#dt').value,i:i,c:$('#ca').value,a:a,p:i?'':$('#pm').value,n:$('#nt').value});
+  put('de_e',es);viewAdd();
+ };
+ $('#ls').innerHTML='<b>இன்று Today</b>'+es.filter(e=>e.d==t).map(e=>'<div class="row"><span>'+(e.i?'+ ':'- ')+e.c+' '+e.p+'</span><span>'+e.a+' <a href="#" onclick="del('+e.id+');return false">✕</a></span></div>').join('');
+}
+function del(id){put('de_e',get('de_e','[]').filter(e=>e.id!=id));viewAdd()}
+
+function viewKm(){
+ const ls=get('de_l','{}');
+ $('#v').innerHTML='<input id="dt" type="date" value="'+today()+'"><input id="km" type="number" placeholder="கிமீ Km"><input id="pl" type="number" placeholder="Petrol litres"><input id="cg" type="number" placeholder="CNG kg"><div id="mi"></div><button class="big" id="sv">Save</button>';
+ const calc=()=>{
+  const k=+$('#km').value,p=+$('#pl').value,g=+$('#cg').value;
+  $('#mi').innerHTML=(p?'Petrol: '+(k/p).toFixed(1)+' km/L<br>':'')+(g?'CNG: '+(k/g).toFixed(1)+' km/kg':'');
+ };
+ ['km','pl','cg'].forEach(i=>$('#'+i).oninput=calc);
+ const load=()=>{
+  const l=ls[$('#dt').value]||{};
+  $('#km').value=l.k||'';$('#pl').value=l.p||'';$('#cg').value=l.g||'';calc();
+ };
+ $('#dt').onchange=load;load();
+ $('#sv').onclick=()=>{
+  ls[$('#dt').value]={k:+$('#km').value,p:+$('#pl').value,g:+$('#cg').value};
+  put('de_l',ls);alert('Saved');
+ };
+}
+
+function viewRep(){
+ const n=new Date(),t=today();
+ let f;
+ if(range=='week'){const d=new Date(n);d.setDate(n.getDate()-((n.getDay()+6)%7));f=iso(d)}
+ else if(range=='month'){f=t.slice(0,8)+'01'}
+ else{f=t.slice(0,4)+'-01-01'}
+ const es=get('de_e','[]').filter(e=>e.d>=f&&e.d<=t);
+ const ls=get('de_l','{}');
+ let km=0,pl=0,cg=0;
+ for(const d in ls){if(d>=f&&d<=t){km+=ls[d].k;pl+=ls[d].p;cg+=ls[d].g}}
+ const sum=a=>a.reduce((s,e)=>s+e.a,0);
+ const grp=(a,key)=>{
+  const m={};
+  a.forEach(e=>{m[e[key]]=(m[e[key]]||0)+e.a});
+  return Object.entries(m).map(([k,v])=>'<div class="row"><span>'+k+'</span><span>'+v+'</span></div>').join('');
+ };
+ const inc=es.filter(e=>e.i),ex=es.filter(e=>!e.i),I=sum(inc),X=sum(ex);
+ const names={week:'வாரம்',month:'மாதம்',year:'வருடம்'};
+ $('#v').innerHTML='<select id="rg">'+['week','month','year'].map(r=>'<option value="'+r+'"'+(r==range?' selected':'')+'>'+names[r]+'</option>').join('')+'</select>'
+ +'<div class="card"><div class="row"><b>வருமானம்</b><b>'+I+'</b></div><div class="row"><b>செலவு</b><b>'+X+'</b></div><div class="row"><b>லாபம்</b><b>'+(I-X)+'</b></div></div>'
+ +'<div class="card"><h3>வருமான மூலம்</h3>'+grp(inc,'c')+'</div>'
+ +'<div class="card"><h3>செலவு வகை</h3>'+grp(ex,'c')+'</div>'
+ +'<div class="card"><h3>செலுத்திய முறை</h3>'+grp(ex,'p')+'</div>'
+ +'<div class="card"><h3>கிமீ</h3><div class="row"><span>Km</span><span>'+km+'</span></div><div class="row"><span>Petrol litres</span><span>'+pl+'</span></div><div class="row"><span>CNG kg</span><span>'+cg+'</span></div><div class="row"><span>Earning per km</span><span>'+(km?(I/km).toFixed(2):'-')+'</span></div></div>'
+ +'<button class="big" id="sh">Share summary</button>';
+ $('#rg').onchange=()=>{range=$('#rg').value;viewRep()};
+ $('#sh').onclick=()=>{
+  const txt='Sasthik Cabs, '+names[range]+' ('+f+' to '+t+')\nIncome: '+I+'\nExpense: '+X+'\nProfit: '+(I-X)+'\nKm: '+km;
+  if(navigator.share){navigator.share({text:txt})}else{alert(txt)}
+ };
+}
+
+if('serviceWorker' in navigator){navigator.serviceWorker.register('sw.js')}
+lock();
+</script></body></html>
